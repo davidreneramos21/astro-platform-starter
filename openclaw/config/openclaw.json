@@ -1,0 +1,83 @@
+{
+  // ================================================================
+  //  OpenClaw — Configuração Principal
+  //  Arquivo: ~/.openclaw/openclaw.json  (dentro do container Docker)
+  //           = ./data/openclaw/openclaw.json  (no seu VPS)
+  //
+  //  Edite este arquivo e reinicie o container para aplicar mudanças:
+  //    docker compose restart openclaw-gateway
+  // ================================================================
+
+  // ----------------------------------------------------------------
+  //  Provedor de IA e modelo padrão
+  // ----------------------------------------------------------------
+  "agent": {
+    "model": "anthropic/claude-opus-4-6",
+    // Modelos alternativos:
+    // "anthropic/claude-sonnet-4-6"  (mais rápido, menos caro)
+    // "openai/gpt-4o"
+    // "google/gemini-2.5-pro"        (tier gratuito disponível)
+    "thinking": "medium",              // low | medium | high
+    "maxTokens": 8192
+  },
+
+  // ----------------------------------------------------------------
+  //  Gateway — configurações de rede
+  // ----------------------------------------------------------------
+  "gateway": {
+    "bind": "127.0.0.1",              // loopback; Nginx faz o proxy externo
+    "port": 18789,
+    "auth": {
+      // Token lido da variável de ambiente OPENCLAW_GATEWAY_TOKEN
+    }
+  },
+
+  // ----------------------------------------------------------------
+  //  TELEGRAM — Integração principal
+  //  Token lido da variável TELEGRAM_BOT_TOKEN (preferido)
+  //  ou defina diretamente em botToken abaixo
+  // ----------------------------------------------------------------
+  "channels": {
+    "telegram": {
+      // Token do bot criado via @BotFather
+      // Deixe em branco para usar a variável de ambiente TELEGRAM_BOT_TOKEN
+      "botToken": "${TELEGRAM_BOT_TOKEN}",
+
+      // Modo de pareamento:
+      //   "pairing"   → qualquer pessoa que enviar /start pode parear (bom para setup inicial)
+      //   "allowlist" → SOMENTE usuários na lista abaixo têm acesso (RECOMENDADO para produção)
+      "dm": "allowlist",
+
+      // Lista de IDs do Telegram autorizados a usar o bot
+      // Para descobrir seu ID: envie uma mensagem para @userinfobot no Telegram
+      "allowFrom": [
+        // "123456789"   ← substitua pelo seu Telegram User ID
+      ],
+
+      // Grupos do Telegram (opcional)
+      // Use "*" para permitir qualquer grupo, ou liste IDs específicos
+      "groups": {
+        // "*": { "requireMention": true }   // qualquer grupo, só responde quando mencionado
+      },
+
+      // Webhook (deixe vazio para usar long-polling, que funciona sem domínio)
+      // Para webhook com domínio: "https://openclaw.seudominio.com.br/telegram/webhook"
+      "webhookUrl": "",
+      "webhookSecret": ""
+    }
+  },
+
+  // ----------------------------------------------------------------
+  //  Workspace — onde o agente salva arquivos e executa tarefas
+  // ----------------------------------------------------------------
+  "workspace": {
+    "dir": "/home/node/.openclaw/workspace"
+  },
+
+  // ----------------------------------------------------------------
+  //  Logs
+  // ----------------------------------------------------------------
+  "log": {
+    "level": "info"    // debug | info | warn | error
+  }
+}

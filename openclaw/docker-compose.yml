@@ -1,0 +1,118 @@
+version: "3.8"
+
+# ============================================================
+#  OpenClaw — Produção na VPS Hostinger
+#  Inclui: Gateway + Nginx (reverse proxy)
+#  Persistência total dos dados em ./data
+# ============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  #  Gateway principal do OpenClaw
+  # ----------------------------------------------------------
+  openclaw-gateway:
+    image: ghcr.io/openclaw/openclaw:latest
+    container_name: openclaw-gateway
+    restart: unless-stopped
+    expose:
+      - "18789"            # exposto apenas internamente; Nginx faz o proxy
+    volumes:
+      - ./data/openclaw:/home/node/.openclaw   # configuração + histórico
+      - ./data/workspace:/home/node/.openclaw/workspace
+    environment:
+      # Token de autenticação (gerado pelo setup.sh se não definido)
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      # Bind apenas no loopback interno do Docker; Nginx cuida da entrada
+      OPENCLAW_GATEWAY_BIND: loopback
+      # Fuso horário
+      TZ: ${TZ:-America/Sao_Paulo}
+      # Credenciais do provedor de IA (Claude recomendado)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Sessão web do Claude (alternativa gratuita sem chave API)
+      CLAUDE_AI_SESSION_KEY: ${CLAUDE_AI_SESSION_KEY:-}
+      CLAUDE_WEB_SESSION_KEY: ${CLAUDE_WEB_SESSION_KEY:-}
+      CLAUDE_WEB_COOKIE: ${CLAUDE_WEB_COOKIE:-}
+      # Telegram Bot Token (configurado também em openclaw.json)
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # Permite WebSocket inseguro na rede privada do Docker
+      OPENCLAW_ALLOW_INSECURE_PRIVATE_WS: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18789/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - openclaw-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ----------------------------------------------------------
+  #  CLI helper — usado apenas para onboard / channels / pairing
+  #  Não fica em execução contínua
+  # ----------------------------------------------------------
+  openclaw-cli:
+    image: ghcr.io/openclaw/openclaw:latest
+    container_name: openclaw-cli
+    restart: "no"
+    profiles: ["cli"]           # só sobe quando explicitamente chamado
+    volumes:
+      - ./data/openclaw:/home/node/.openclaw
+      - ./data/workspace:/home/node/.openclaw/workspace
+    environment:
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TZ: ${TZ:-America/Sao_Paulo}
+    entrypoint: ["node", "/app/dist/cli/index.js"]
+    networks:
+      - openclaw-net
+    depends_on:
+      openclaw-gateway:
+        condition: service_healthy
+
+  # ----------------------------------------------------------
+  #  Nginx — reverse proxy + SSL termination + WebSocket
+  # ----------------------------------------------------------
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: openclaw-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/openclaw.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./data/certbot/conf:/etc/letsencrypt:ro
+      - ./data/certbot/www:/var/www/certbot:ro
+    depends_on:
+      - openclaw-gateway
+    networks:
+      - openclaw-net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  # ----------------------------------------------------------
+  #  Certbot — emissão e renovação automática SSL (Let's Encrypt)
+  # ----------------------------------------------------------
+  certbot:
+    image: certbot/certbot:latest
+    container_name: openclaw-certbot
+    restart: "no"
+    profiles: ["ssl"]            # chamado pelo setup.sh
+    volumes:
+      - ./data/certbot/conf:/etc/letsencrypt
+      - ./data/certbot/www:/var/www/certbot
+    networks:
+      - openclaw-net
+
+networks:
+  openclaw-net:
+    driver: bridge
